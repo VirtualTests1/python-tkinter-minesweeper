@@ -149,7 +149,7 @@ class Minesweeper:
                         "x": x,
                         "y": y
                     },
-                    "button": Button(self.frame, image = gfx),
+                    "button": Button(self.frame, image = gfx, width=16, height=16, bd=2, relief=RAISED),
                     "mines": 0 # calculated after grid is built
                 }
 
@@ -168,9 +168,6 @@ class Minesweeper:
                 for n in self.getNeighbors(x, y):
                     mc += 1 if n["isMine"] else 0
                 self.tiles[x][y]["mines"] = mc
-
-        print(str(self.tiles))
-        # return str(self.tiles)
 
     def restart(self):
         self.setup()
@@ -245,6 +242,9 @@ class Minesweeper:
         buttons_frame = Frame(dialog, bg=bg_color)
         buttons_frame.pack(pady=20)
         
+        # store animation control flag
+        self._animation_running = True
+        
         # create restart button
         restart_btn = Button(buttons_frame, text="Play Again", 
                             command=lambda: self.handleDialogResponse(dialog, True),
@@ -257,18 +257,27 @@ class Minesweeper:
                          font=("Arial", 12), padx=10, pady=5)
         quit_btn.pack(side=LEFT, padx=10)
         
+        # bind dialog close event to stop animation
+        dialog.protocol("WM_DELETE_WINDOW", lambda: self.handleDialogResponse(dialog, False))
+        
         # start text animation
-        self.animateText(msg_label, message, 0)
+        self.animateText(msg_label, message, 0, won)
     
-    def animateText(self, label, message, index):
+    def animateText(self, label, message, index, won):
+        if not self._animation_running:
+            return
+            
         if index < len(message):
             label.config(text=message[:index+1])
-            label.after(150, lambda: self.animateText(label, message, index+1))
+            label.after(150, lambda: self.animateText(label, message, index+1, won))
         else:
             # add blinking effect after text is fully displayed
-            self.blinkText(label)
+            self.blinkText(label, won)
     
-    def blinkText(self, label):
+    def blinkText(self, label, won):
+        if not self._animation_running:
+            return
+            
         current_fg = label.cget("fg")
         current_bg = label.cget("bg")
         
@@ -277,13 +286,15 @@ class Minesweeper:
             label.config(fg=current_bg)
         else:
             # restore original color
-            original_fg = "green" if "Win" in label.cget("text") else "red"
+            original_fg = "green" if won else "red"
             label.config(fg=original_fg)
         
         # schedule next blink
-        label.after(500, lambda: self.blinkText(label))
+        label.after(500, lambda: self.blinkText(label, won))
     
     def handleDialogResponse(self, dialog, restart):
+        # stop animation before destroying dialog
+        self._animation_running = False
         dialog.destroy()
         if restart:
             self.restart()
@@ -298,7 +309,7 @@ class Minesweeper:
             if delta.total_seconds() < 36000:
                 ts = "0" + ts # zero-pad
         self.labels["time"].config(text = ts)
-        self.frame.after(100, self.updateTimer)
+        self.frame.after(500, self.updateTimer) # increased from 100ms to 500ms for better performance
         self.end_time = ts
 
     def getNeighbors(self, x, y):
@@ -413,15 +424,14 @@ class Minesweeper:
     def onMouseEnter(self, tile):
         # highlight tile on mouse enter if not clicked
         if tile["state"] == STATE_DEFAULT:
-            # create a highlighted effect by changing the button's appearance
-            # since we're using images, we'll use a different approach
-            # we can change the relief or border to create a hover effect
-            tile["button"].config(relief=RAISED, bd=3)
+            # create a subtle highlighted effect by changing relief
+            # keep bd constant to avoid layout shifts
+            tile["button"].config(relief=SUNKEN)
     
     def onMouseLeave(self, tile):
         # restore tile appearance on mouse leave
         if tile["state"] == STATE_DEFAULT:
-            tile["button"].config(relief=RAISED, bd=2)
+            tile["button"].config(relief=RAISED)
 
 ## END OF CLASSES ###
 
@@ -430,6 +440,8 @@ def main():
     window = Tk()
     # set program title
     window.title("Minesweeper")
+    # make window non-resizable to prevent layout shifts
+    window.resizable(False, False)
     # create game instance
     minesweeper = Minesweeper(window)
     # run event loop
