@@ -149,7 +149,8 @@ class Minesweeper:
                         "x": x,
                         "y": y
                     },
-                    "button": Button(self.frame, image = gfx, width=16, height=16, bd=2, relief=RAISED),
+                    "button": Button(self.frame, image = gfx, width=16, height=16, bd=3, relief=RAISED, 
+                                     bg="#D3D3D3", activebackground="#C0C0C0"),
                     "mines": 0 # calculated after grid is built
                 }
 
@@ -176,7 +177,8 @@ class Minesweeper:
     def refreshLabels(self):
         self.labels["flags"].config(text = "Flags: "+str(self.flagCount))
         self.labels["mines"].config(text = "Mines: "+str(self.mines))
-        remaining = self.mines - self.flagCount
+        # Calculate remaining mines, ensure it's not negative
+        remaining = max(0, self.mines - self.flagCount)
         self.labels["remaining"].config(text = "Remaining: "+str(remaining))
     
     def changeTheme(self, theme_name):
@@ -352,21 +354,22 @@ class Minesweeper:
             self.gameOver(False)
             return
 
-        # change image
+        # change image and visual style for clicked tile
         if tile["mines"] == 0:
-            tile["button"].config(image = self.images["clicked"])
+            tile["button"].config(image = self.images["clicked"], relief=FLAT, bd=1, bg="#E8E8E8")
             self.clearSurroundingTiles(tile["id"])
         else:
             # use text with color instead of image for numbers
             color = self.number_colors.get(tile["mines"], "black")
             tile["button"].config(image = self.images["clicked"], text = str(tile["mines"]), 
-                                 fg = color, compound = "center", font = ("Arial", 12, "bold"))
+                                 fg = color, compound = "center", font = ("Arial", 12, "bold"),
+                                 relief=FLAT, bd=1, bg="#E8E8E8")
         # if not already set as clicked, change state and count
         if tile["state"] != STATE_CLICKED:
             tile["state"] = STATE_CLICKED
             self.clickedCount += 1
-        if self.clickedCount == (SIZE_X * SIZE_Y) - self.mines:
-            self.gameOver(True)
+        # check win condition
+        self.checkWinCondition()
 
     def onRightClick(self, tile):
         if self.startTime == None:
@@ -410,16 +413,24 @@ class Minesweeper:
             return
 
         if tile["mines"] == 0:
-            tile["button"].config(image = self.images["clicked"])
+            tile["button"].config(image = self.images["clicked"], relief=FLAT, bd=1, bg="#E8E8E8")
             queue.append(tile["id"])
         else:
             # use text with color instead of image for numbers
             color = self.number_colors.get(tile["mines"], "black")
             tile["button"].config(image = self.images["clicked"], text = str(tile["mines"]), 
-                                 fg = color, compound = "center", font = ("Arial", 12, "bold"))
+                                 fg = color, compound = "center", font = ("Arial", 12, "bold"),
+                                 relief=FLAT, bd=1, bg="#E8E8E8")
 
         tile["state"] = STATE_CLICKED
         self.clickedCount += 1
+        # check win condition after each tile is cleared
+        self.checkWinCondition()
+    
+    def checkWinCondition(self):
+        # Win condition: all non-mine tiles are clicked
+        if self.clickedCount == (SIZE_X * SIZE_Y) - self.mines:
+            self.gameOver(True)
     
     def onMouseEnter(self, tile):
         # highlight tile on mouse enter if not clicked
