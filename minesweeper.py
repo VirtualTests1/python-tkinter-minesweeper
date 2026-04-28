@@ -25,17 +25,63 @@ class Minesweeper:
 
     def __init__(self, tk):
 
+        # define theme configurations
+        self.themes = {
+            "classic": {
+                "colors": {
+                    1: "blue",
+                    2: "green",
+                    3: "red",
+                    4: "purple",
+                    5: "cyan",
+                    6: "yellow",
+                    7: "black",
+                    8: "gray"
+                },
+                "bg": "SystemButtonFace",
+                "fg": "black"
+            },
+            "dark": {
+                "colors": {
+                    1: "#4FC3F7",
+                    2: "#81C784",
+                    3: "#E57373",
+                    4: "#BA68C8",
+                    5: "#4DD0E1",
+                    6: "#FFF176",
+                    7: "#E0E0E0",
+                    8: "#9E9E9E"
+                },
+                "bg": "#212121",
+                "fg": "white"
+            },
+            "cartoon": {
+                "colors": {
+                    1: "#FF6B6B",
+                    2: "#4ECDC4",
+                    3: "#45B7D1",
+                    4: "#96CEB4",
+                    5: "#FFEAA7",
+                    6: "#DDA0DD",
+                    7: "#98D8C8",
+                    8: "#F7DC6F"
+                },
+                "bg": "#FFF8E1",
+                "fg": "#333333"
+            }
+        }
+        
+        self.current_theme = "classic"
+        self.number_colors = self.themes[self.current_theme]["colors"]
+        
         # import images
         self.images = {
             "plain": PhotoImage(file = "images/tile_plain.gif"),
             "clicked": PhotoImage(file = "images/tile_clicked.gif"),
             "mine": PhotoImage(file = "images/tile_mine.gif"),
             "flag": PhotoImage(file = "images/tile_flag.gif"),
-            "wrong": PhotoImage(file = "images/tile_wrong.gif"),
-            "numbers": []
+            "wrong": PhotoImage(file = "images/tile_wrong.gif")
         }
-        for i in range(1, 9):
-            self.images["numbers"].append(PhotoImage(file = "images/tile_"+str(i)+".gif"))
 
         # set up frame
         self.tk = tk
@@ -46,11 +92,23 @@ class Minesweeper:
         self.labels = {
             "time": Label(self.frame, text = "00:00:00"),
             "mines": Label(self.frame, text = "Mines: 0"),
-            "flags": Label(self.frame, text = "Flags: 0")
+            "flags": Label(self.frame, text = "Flags: 0"),
+            "remaining": Label(self.frame, text = "Remaining: 0")
         }
         self.labels["time"].grid(row = 0, column = 0, columnspan = SIZE_Y) # top full width
-        self.labels["mines"].grid(row = SIZE_X+1, column = 0, columnspan = int(SIZE_Y/2)) # bottom left
-        self.labels["flags"].grid(row = SIZE_X+1, column = int(SIZE_Y/2)-1, columnspan = int(SIZE_Y/2)) # bottom right
+        self.labels["mines"].grid(row = SIZE_X+1, column = 0, columnspan = int(SIZE_Y/3)) # bottom left
+        self.labels["flags"].grid(row = SIZE_X+1, column = int(SIZE_Y/3), columnspan = int(SIZE_Y/3)) # bottom middle
+        self.labels["remaining"].grid(row = SIZE_X+1, column = int(SIZE_Y*2/3), columnspan = int(SIZE_Y/3)) # bottom right
+
+        # add restart button
+        self.restart_button = Button(self.frame, text="Restart", command=self.restart)
+        self.restart_button.grid(row = SIZE_X+2, column = 0, columnspan = int(SIZE_Y/2))
+        
+        # add theme selector
+        self.theme_var = StringVar(self.frame)
+        self.theme_var.set("classic") # default value
+        self.theme_menu = OptionMenu(self.frame, self.theme_var, "classic", "dark", "cartoon", command=self.changeTheme)
+        self.theme_menu.grid(row = SIZE_X+2, column = int(SIZE_Y/2), columnspan = int(SIZE_Y/2))
 
         self.end_time = ""
         self.restart() # start game
@@ -97,6 +155,8 @@ class Minesweeper:
 
                 tile["button"].bind(BTN_CLICK, self.onClickWrapper(x, y))
                 tile["button"].bind(BTN_FLAG, self.onRightClickWrapper(x, y))
+                tile["button"].bind("<Enter>", self.onMouseEnterWrapper(x, y))
+                tile["button"].bind("<Leave>", self.onMouseLeaveWrapper(x, y))
                 tile["button"].grid( row = x+1, column = y ) # offset by 1 row for timer
 
                 self.tiles[x][y] = tile
@@ -119,6 +179,24 @@ class Minesweeper:
     def refreshLabels(self):
         self.labels["flags"].config(text = "Flags: "+str(self.flagCount))
         self.labels["mines"].config(text = "Mines: "+str(self.mines))
+        remaining = self.mines - self.flagCount
+        self.labels["remaining"].config(text = "Remaining: "+str(remaining))
+    
+    def changeTheme(self, theme_name):
+        # update current theme
+        self.current_theme = theme_name
+        self.number_colors = self.themes[theme_name]["colors"]
+        
+        # update UI elements with new theme colors
+        theme_config = self.themes[theme_name]
+        self.frame.config(bg=theme_config["bg"])
+        
+        # update labels
+        for label in self.labels.values():
+            label.config(bg=theme_config["bg"], fg=theme_config["fg"])
+        
+        # restart game to apply theme changes
+        self.restart()
 
     def gameOver(self, won):
         for x in range(0, SIZE_X):
@@ -131,9 +209,83 @@ class Minesweeper:
         self.tk.update()
         print(self.end_time)
 
-        msg = "You Win! Play again?" if won else "You Lose! Play again?"
-        res = tkMessageBox.askyesno("Game Over", msg)
-        if res:
+        # create custom game over dialog with animation
+        self.showGameOverDialog(won)
+    
+    def showGameOverDialog(self, won):
+        # create a toplevel window for the dialog
+        dialog = Toplevel(self.tk)
+        dialog.title("Game Over")
+        dialog.geometry("300x200")
+        dialog.resizable(False, False)
+        dialog.transient(self.tk)
+        dialog.grab_set()
+        
+        # center the dialog
+        dialog.update_idletasks()
+        x = (dialog.winfo_screenwidth() // 2) - (300 // 2)
+        y = (dialog.winfo_screenheight() // 2) - (200 // 2)
+        dialog.geometry(f"300x200+{x}+{y}")
+        
+        # set background based on win/lose
+        bg_color = "#90EE90" if won else "#FFB6C1"
+        dialog.config(bg=bg_color)
+        
+        # create message label for animation
+        message = "You Win!" if won else "You Lose!"
+        msg_label = Label(dialog, text="", font=("Arial", 24, "bold"), bg=bg_color, 
+                          fg="green" if won else "red")
+        msg_label.pack(pady=30)
+        
+        # create time label
+        time_label = Label(dialog, text=f"Time: {self.end_time}", font=("Arial", 12), bg=bg_color)
+        time_label.pack(pady=5)
+        
+        # create buttons frame
+        buttons_frame = Frame(dialog, bg=bg_color)
+        buttons_frame.pack(pady=20)
+        
+        # create restart button
+        restart_btn = Button(buttons_frame, text="Play Again", 
+                            command=lambda: self.handleDialogResponse(dialog, True),
+                            font=("Arial", 12), padx=10, pady=5)
+        restart_btn.pack(side=LEFT, padx=10)
+        
+        # create quit button
+        quit_btn = Button(buttons_frame, text="Quit", 
+                         command=lambda: self.handleDialogResponse(dialog, False),
+                         font=("Arial", 12), padx=10, pady=5)
+        quit_btn.pack(side=LEFT, padx=10)
+        
+        # start text animation
+        self.animateText(msg_label, message, 0)
+    
+    def animateText(self, label, message, index):
+        if index < len(message):
+            label.config(text=message[:index+1])
+            label.after(150, lambda: self.animateText(label, message, index+1))
+        else:
+            # add blinking effect after text is fully displayed
+            self.blinkText(label)
+    
+    def blinkText(self, label):
+        current_fg = label.cget("fg")
+        current_bg = label.cget("bg")
+        
+        # toggle between visible and invisible
+        if current_fg != current_bg:
+            label.config(fg=current_bg)
+        else:
+            # restore original color
+            original_fg = "green" if "Win" in label.cget("text") else "red"
+            label.config(fg=original_fg)
+        
+        # schedule next blink
+        label.after(500, lambda: self.blinkText(label))
+    
+    def handleDialogResponse(self, dialog, restart):
+        dialog.destroy()
+        if restart:
             self.restart()
         else:
             self.tk.quit()
@@ -173,6 +325,12 @@ class Minesweeper:
 
     def onRightClickWrapper(self, x, y):
         return lambda Button: self.onRightClick(self.tiles[x][y])
+    
+    def onMouseEnterWrapper(self, x, y):
+        return lambda Button: self.onMouseEnter(self.tiles[x][y])
+    
+    def onMouseLeaveWrapper(self, x, y):
+        return lambda Button: self.onMouseLeave(self.tiles[x][y])
 
     def onClick(self, tile):
         if self.startTime == None:
@@ -188,7 +346,10 @@ class Minesweeper:
             tile["button"].config(image = self.images["clicked"])
             self.clearSurroundingTiles(tile["id"])
         else:
-            tile["button"].config(image = self.images["numbers"][tile["mines"]-1])
+            # use text with color instead of image for numbers
+            color = self.number_colors.get(tile["mines"], "black")
+            tile["button"].config(image = self.images["clicked"], text = str(tile["mines"]), 
+                                 fg = color, compound = "center", font = ("Arial", 12, "bold"))
         # if not already set as clicked, change state and count
         if tile["state"] != STATE_CLICKED:
             tile["state"] = STATE_CLICKED
@@ -241,10 +402,26 @@ class Minesweeper:
             tile["button"].config(image = self.images["clicked"])
             queue.append(tile["id"])
         else:
-            tile["button"].config(image = self.images["numbers"][tile["mines"]-1])
+            # use text with color instead of image for numbers
+            color = self.number_colors.get(tile["mines"], "black")
+            tile["button"].config(image = self.images["clicked"], text = str(tile["mines"]), 
+                                 fg = color, compound = "center", font = ("Arial", 12, "bold"))
 
         tile["state"] = STATE_CLICKED
         self.clickedCount += 1
+    
+    def onMouseEnter(self, tile):
+        # highlight tile on mouse enter if not clicked
+        if tile["state"] == STATE_DEFAULT:
+            # create a highlighted effect by changing the button's appearance
+            # since we're using images, we'll use a different approach
+            # we can change the relief or border to create a hover effect
+            tile["button"].config(relief=RAISED, bd=3)
+    
+    def onMouseLeave(self, tile):
+        # restore tile appearance on mouse leave
+        if tile["state"] == STATE_DEFAULT:
+            tile["button"].config(relief=RAISED, bd=2)
 
 ## END OF CLASSES ###
 
